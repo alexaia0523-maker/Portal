@@ -23,9 +23,15 @@ create table if not exists public.exam_attempts(
   pct int,
   primary key (exam_id, student_id)
 );
+alter table public.exams add column if not exists shuffle boolean not null default false;
+alter table public.exam_attempts add column if not exists perm jsonb;
 alter table public.exams enable row level security;
 alter table public.exam_attempts enable row level security;
 revoke all on public.exams, public.exam_attempts from anon, authenticated;
+
+-- posição exibida -> índice original da questão (ordem embaralhada por aluno)
+create or replace function public._exam_pos(perm jsonb, p int)
+returns int language sql immutable as $$ select coalesce((perm->>p)::int, p) $$;
 
 -- ---------- correção (servidor) ----------
 create or replace function public._exam_grade(q jsonb, a jsonb)
@@ -62,7 +68,7 @@ end $$;
 create or replace function public._exam_strip(q jsonb)
 returns jsonb language sql immutable as $$
   select jsonb_strip_nulls(jsonb_build_object(
-    't', q->>'t', 'q', q->>'q', 'fig', q->>'fig',
+    't', q->>'t', 'q', q->>'q', 'fig', q->>'fig', 'ref', q->>'ref',
     'o', q->'o',
     'items', case when q->>'t'='vf' then (select jsonb_agg(e->0) from jsonb_array_elements(q->'items') e) end,
     'f', case when q->>'t'='fields' then (select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('t',e->>'t','l',e->>'l','o',e->'o','u',e->>'u'))) from jsonb_array_elements(q->'f') e) end))
@@ -102,10 +108,14 @@ begin
     where (e.is_open or t.finished_at is not null) and (e.class is null or lower(e.class) = lower(cls))));
 end $$;
 
--- p_answer null = começar/retomar; senão grava a resposta da questão atual e avança
-create or replace function public.student_exam_step(p_name text, p_class text, p_pin text, p_exam uuid, p_answer jsonb)
+-- Navegação livre: o aluno pode voltar e mudar respostas até finalizar.
+-- p_save/p_answer: grava a resposta da questão p_save (parcial vale);
+-- p_go: questão a mostrar; p_finish: finaliza. Nunca devolve o gabarito.
+drop function if exists public.student_exam_step(text,text,text,uuid,jsonb);
+create or replace function public.student_exam_go(p_name text, p_class text, p_pin text, p_exam uuid,
+  p_save int default null, p_answer jsonb default null, p_go int default null, p_finish boolean default false)
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
-declare a jsonb; sid uuid; ex public.exams%rowtype; t public.exam_attempts%rowtype; n int; late boolean;
+declare a jsonb; sid uuid; ex public.exams%rowtype; t public.exam_attempts%rowtype; n int; late boolean; over boolean; ans jsonb; k int;
 begin
   a := public._auth_student(p_name, p_class, p_pin);
   if a ? 'error' then return a; end if;
@@ -116,52 +126,61 @@ begin
   select * into t from public.exam_attempts where exam_id = p_exam and student_id = sid;
   if not found then
     if not ex.is_open then return jsonb_build_object('error','Esta prova não está aberta.'); end if;
-    insert into public.exam_attempts(exam_id, student_id) values (p_exam, sid)
+    insert into public.exam_attempts(exam_id, student_id, perm) values (p_exam, sid,
+      case when ex.shuffle then (select jsonb_agg(g order by random()) from generate_series(0, jsonb_array_length(ex.questions) - 1) g) end)
       on conflict do nothing;
     select * into t from public.exam_attempts where exam_id = p_exam and student_id = sid;
   end if;
   n := jsonb_array_length(ex.questions);
   if t.finished_at is null then
+    over := ex.minutes is not null and now() > t.started_at + (ex.minutes || ' minutes')::interval;
     late := ex.minutes is not null and now() > t.started_at + (ex.minutes || ' minutes')::interval + interval '10 seconds';
-    if not ex.is_open or late then
+    if ex.is_open and not late and p_save is not null and p_save between 0 and n - 1 and p_answer is not null and 'null'::jsonb <> p_answer then
+      ans := t.answers;
+      while jsonb_array_length(ans) < n loop ans := ans || 'null'::jsonb; end loop;
+      ans := jsonb_set(ans, array[public._exam_pos(t.perm, p_save)::text], p_answer);
+      update public.exam_attempts set answers = ans where exam_id = p_exam and student_id = sid;
+    end if;
+    if not ex.is_open or late or over or coalesce(p_finish, false) then
       perform public._exam_finish(p_exam, sid);
-    elsif p_answer is not null and 'null'::jsonb <> p_answer then
-      update public.exam_attempts set answers = answers || jsonb_build_array(p_answer), idx = idx + 1
-       where exam_id = p_exam and student_id = sid and idx = t.idx;
-      if t.idx + 1 >= n or (ex.minutes is not null and now() > t.started_at + (ex.minutes || ' minutes')::interval) then
-        perform public._exam_finish(p_exam, sid); end if;
+    else
+      update public.exam_attempts set idx = least(greatest(coalesce(p_go, t.idx), 0), n - 1) where exam_id = p_exam and student_id = sid;
     end if;
     select * into t from public.exam_attempts where exam_id = p_exam and student_id = sid;
   end if;
-  if t.finished_at is not null or t.idx >= n then
-    if t.finished_at is null then perform public._exam_finish(p_exam, sid);
-      select * into t from public.exam_attempts where exam_id = p_exam and student_id = sid; end if;
+  if t.finished_at is not null then
     return jsonb_build_object('state','done','title',ex.title,
       'pct', case when ex.show_score then t.pct end, 'points', case when ex.show_score then t.points end,
       'shown', ex.show_score);
   end if;
   return jsonb_build_object('state','q','title',ex.title,'idx',t.idx,'total',n,
-    'q', public._exam_strip(ex.questions->t.idx),
+    'q', public._exam_strip(ex.questions->public._exam_pos(t.perm, t.idx)),
+    'ans', t.answers->public._exam_pos(t.perm, t.idx),
+    'answered', (select jsonb_agg(case when v is null or v = 'null'::jsonb then false
+                                      when jsonb_typeof(v) = 'array' then exists (select 1 from jsonb_array_elements(v) e where e <> 'null'::jsonb)
+                                      else true end order by g)
+                   from generate_series(0, n - 1) g, lateral (select t.answers->public._exam_pos(t.perm, g) as v) x),
     'left', case when ex.minutes is null then null else greatest(0, extract(epoch from (t.started_at + (ex.minutes || ' minutes')::interval - now()))::int) end);
 end $$;
 
 -- ---------- PROFESSOR ----------
-create or replace function public.teacher_exam_save(p_id uuid, p_title text, p_class text, p_minutes int, p_show boolean, p_questions jsonb)
+drop function if exists public.teacher_exam_save(uuid,text,text,int,boolean,jsonb);
+create or replace function public.teacher_exam_save(p_id uuid, p_title text, p_class text, p_minutes int, p_show boolean, p_questions jsonb, p_shuffle boolean default false)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare v uuid;
 begin
   if not public._is_teacher() then raise exception 'Acesso negado'; end if;
   if jsonb_typeof(p_questions) <> 'array' or jsonb_array_length(p_questions) = 0 then raise exception 'Escolha pelo menos uma questão'; end if;
   if p_id is not null and exists (select 1 from public.exam_attempts where exam_id = p_id) then
-    update public.exams set title = p_title, class = nullif(btrim(p_class),''), minutes = p_minutes, show_score = p_show where id = p_id;
+    update public.exams set title = p_title, class = nullif(btrim(p_class),''), minutes = p_minutes, show_score = p_show where id = p_id;  -- (embaralhar não muda depois que alguém começou)
     return p_id;  -- com alunos já respondendo, as questões não mudam
   end if;
   if p_id is not null then
-    update public.exams set title = p_title, class = nullif(btrim(p_class),''), minutes = p_minutes, show_score = p_show, questions = p_questions where id = p_id returning id into v;
+    update public.exams set title = p_title, class = nullif(btrim(p_class),''), minutes = p_minutes, show_score = p_show, questions = p_questions, shuffle = coalesce(p_shuffle,false) where id = p_id returning id into v;
     if v is not null then return v; end if;
   end if;
-  insert into public.exams(title, class, minutes, show_score, questions)
-  values (p_title, nullif(btrim(p_class),''), p_minutes, p_show, p_questions) returning id into v;
+  insert into public.exams(title, class, minutes, show_score, questions, shuffle)
+  values (p_title, nullif(btrim(p_class),''), p_minutes, p_show, p_questions, coalesce(p_shuffle,false)) returning id into v;
   return v;
 end $$;
 
@@ -220,12 +239,12 @@ begin
 end $$;
 
 -- ---------- permissões ----------
-revoke all on function public._exam_grade(jsonb,jsonb), public._exam_strip(jsonb), public._exam_finish(uuid,uuid) from public, anon, authenticated;
-revoke all on function public.student_exams(text,text,text), public.student_exam_step(text,text,text,uuid,jsonb),
-  public.teacher_exam_save(uuid,text,text,int,boolean,jsonb), public.teacher_exam_list(), public.teacher_exam_get(uuid),
+revoke all on function public._exam_pos(jsonb,int), public._exam_grade(jsonb,jsonb), public._exam_strip(jsonb), public._exam_finish(uuid,uuid) from public, anon, authenticated;
+revoke all on function public.student_exams(text,text,text), public.student_exam_go(text,text,text,uuid,int,jsonb,int,boolean),
+  public.teacher_exam_save(uuid,text,text,int,boolean,jsonb,boolean), public.teacher_exam_list(), public.teacher_exam_get(uuid),
   public.teacher_exam_set_open(uuid,boolean), public.teacher_exam_delete(uuid), public.teacher_exam_results(uuid),
   public.teacher_exam_reset(uuid,uuid) from public;
-grant execute on function public.student_exams(text,text,text), public.student_exam_step(text,text,text,uuid,jsonb) to anon, authenticated;
-grant execute on function public.teacher_exam_save(uuid,text,text,int,boolean,jsonb), public.teacher_exam_list(), public.teacher_exam_get(uuid),
+grant execute on function public.student_exams(text,text,text), public.student_exam_go(text,text,text,uuid,int,jsonb,int,boolean) to anon, authenticated;
+grant execute on function public.teacher_exam_save(uuid,text,text,int,boolean,jsonb,boolean), public.teacher_exam_list(), public.teacher_exam_get(uuid),
   public.teacher_exam_set_open(uuid,boolean), public.teacher_exam_delete(uuid), public.teacher_exam_results(uuid),
   public.teacher_exam_reset(uuid,uuid) to authenticated;

@@ -51,3 +51,10 @@ Arquivos: `provas.html` (painel de provas do professor), `banco.js` (banco de qu
 2. Os jogos e o portal já carregam `sync.js`: aparece o botão **👤 Entrar para salvar na nuvem** no canto inferior esquerdo. O aluno entra com o mesmo nome + turma + PIN da Sala de Questões (ou cria o usuário ali mesmo) e o progresso (estrelas) passa a seguir a conta em qualquer computador. O que ele já tinha jogado naquele navegador é guardado na conta.
 3. Ao **sair**, o progresso local do navegador é apagado (bom para computadores compartilhados do laboratório).
 4. Professor: aba **🎮 Jogos** (fases concluídas por jogo e aluno). Clique no nome do aluno para ✏️ editar nome/turma, ♻️ zerar jogos, 🔑 novo PIN ou 🗑️ excluir.
+
+
+## Provas: navegação, ordem embaralhada e diagramas
+- O aluno pode **voltar e mudar** as respostas até clicar em **Finalizar prova**. A resposta certa nunca é mostrada (nem no final).
+- No editor da prova marque **embaralhar a ordem das questões para cada aluno**. No PDF, escolha quantos **modelos** (A, B, C…) imprimir; o gabarito sai por modelo.
+- Questões dos jogos de bancada (partida direta, reversão, estrela-triângulo) trazem o botão **📎 Ver diagrama do projeto** na prova online, e o diagrama vai como anexo no PDF. (Arquivo `refs.js`.)
+- Depois de atualizar o site, rode de novo **`supabase_provas.sql`** (pode repetir; ele troca as funções antigas).

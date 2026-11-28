@@ -48,7 +48,7 @@ th{background:#e4dcff;position:sticky;top:0}td.nm{text-align:left;font-weight:80
  </div>
 </div>
 <div id="modal" class="overlay hidden noprint"><div class="mc card" id="mb" style="max-width:560px"></div></div>
-<script src="config.js"></script><script src="banco.js"></script>
+<script src="config.js"></script><script src="banco.js"></script><script src="refs.js"></script>
 <script>
 const CFG=Object.assign({},window.QCFG||{});CFG.url=String(CFG.url||'').trim().replace(/\/+$/,'').replace(/\/(rest|auth)\/v1$/,'');CFG.key=String(CFG.key||'').trim();const $=s=>document.querySelector(s);
 const B=window.BANCO,FIG=B.figs,ICON={ladder:'L',ligacoes:'C',partida:'P',reversao:'R'};
@@ -85,11 +85,11 @@ async function act(id,a){const e=EXAMS.find(x=>x.id===id);try{
  else if(a==='del'){if(!confirm('Excluir a prova e todos os resultados? Não dá para desfazer.'))return;await rpc('teacher_exam_delete',{p_id:id});list()}
  else if(a==='edit'){const x=await rpc('teacher_exam_get',{p_id:id});openEditor(x,e.started>0)}
  else if(a==='res')results(id);
- else{const x=await rpc('teacher_exam_get',{p_id:id});printExam(x,a==='gab')}}catch(er){alert(er.message)}}
+ else{const x=await rpc('teacher_exam_get',{p_id:id});let nm=1;{const r=prompt('Quantos modelos (versões com a ordem das questões diferente) para imprimir?\n1 = só a ordem original (máx. 8)','1');if(r===null)return;nm=Math.min(8,Math.max(1,parseInt(r)||1))}printExam(x,a==='gab',nm)}}catch(er){alert(er.message)}}
 $('#new').onclick=()=>openEditor(null,false);
 /* ---------- editor ---------- */
 function openEditor(x,locked){
- ED={id:x?x.id:null,title:x?x.title:'',cls:x?x.class||'':'',min:x&&x.minutes?x.minutes:'',show:x?x.show_score:true,locked,sel:x?x.questions.map(q=>({id:q.id,w:q.w||1,q})):[]};
+ ED={id:x?x.id:null,title:x?x.title:'',cls:x?x.class||'':'',min:x&&x.minutes?x.minutes:'',show:x?x.show_score:true,shuffle:x?!!x.shuffle:false,locked,sel:x?x.questions.map(q=>({id:q.id,w:q.w||1,q})):[]};
  ED.sel.forEach(s=>{if(!QBY[s.id])QBY[s.id]={...s.q,short:s.id,gname:'',pname:''}});
  $('#new').classList.add('hidden');drawEd()}
 function qPrev(q,showAns){const f=q.fig&&FIG[q.fig]?`<img src="${FIG[q.fig]}">`:'';let h=`<div>${q.q}</div>${f}`;
@@ -103,7 +103,8 @@ function drawEd(){
  <div class="row" style="margin:10px 0"><label>Título: <input id="ti" style="min-width:260px" maxlength="120" value="${esc(ED.title)}" placeholder="Ex.: Prova 1 · Partida direta"></label>
  <label>Turma: <select id="tc"><option value="">Todas as turmas</option>${CLASSES.map(c=>`<option ${c===ED.cls?'selected':''}>${esc(c)}</option>`).join('')}${ED.cls&&!CLASSES.includes(ED.cls)?`<option selected>${esc(ED.cls)}</option>`:''}</select></label>
  <label>Tempo (min): <input id="tm" type="number" min="1" max="600" class="w" style="width:80px" value="${ED.min}" placeholder="livre"></label>
- <label><input type="checkbox" id="ts" ${ED.show?'checked':''}> mostrar a nota ao aluno no final</label></div>
+ <label><input type="checkbox" id="ts" ${ED.show?'checked':''}> mostrar a nota ao aluno no final</label>
+ <label title="Cada aluno recebe as questões numa ordem diferente (sorteada ao começar)"><input type="checkbox" id="tsh" ${ED.shuffle?'checked':''} ${ED.locked?'disabled':''}> embaralhar a ordem das questões para cada aluno</label></div>
  ${ED.locked?'<p class="err" style="min-height:0">⚠️ Já há alunos que iniciaram esta prova: só título, turma, tempo e nota podem mudar. As questões ficam como estão.</p>':''}
  <div class="cols"><div><h3 style="margin:4px 0">Banco de questões (${QS.length})</h3>
   <div class="row" style="margin-bottom:6px"><select id="fg"><option value="">Todos os jogos</option>${games.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select><select id="fp"><option value="">Todas as fases</option></select><select id="ft"><option value="">Todos os tipos</option><option value="mc">Múltipla escolha</option><option value="vf">V ou F</option><option value="fields">Preencher</option></select><input id="fs" placeholder="buscar no texto" style="width:150px"></div>
@@ -118,7 +119,7 @@ function drawEd(){
  $('#rand').onclick=()=>{if(ED.locked)return;const f=filtered().filter(q=>!ED.sel.some(s=>s.id===q.id));const n=Math.min(+$('#rn').value||0,f.length);for(let i=f.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[f[i],f[j]]=[f[j],f[i]]}f.slice(0,n).forEach(add);selList()};
  $('#save').onclick=saveEd;bank();selList()}
 function filtered(){const g=$('#fg').value,p=$('#fp').value,t=$('#ft').value,s=$('#fs').value.trim().toLowerCase();return QS.filter(q=>(!g||q.game===g)&&(!p||q.pn==p)&&(!t||q.t===t)&&(!s||plain(q.q).toLowerCase().includes(s)))}
-function add(q){if(ED.locked||ED.sel.some(s=>s.id===q.id))return;const c={...q};['game','gname','pn','pname','short'].forEach(k=>delete c[k]);ED.sel.push({id:q.id,w:1,q:c})}
+function add(q){if(ED.locked||ED.sel.some(s=>s.id===q.id))return;const c={...q};['game','gname','pn','pname','short'].forEach(k=>delete c[k]);if(window.REFS&&REFS[q.game])c.ref=q.game;ED.sel.push({id:q.id,w:1,q:c})}
 const TN={mc:'Múltipla',vf:'V/F',fields:'Preencher'};
 function bank(){const f=filtered();$('#bank').innerHTML=f.map(q=>{const on=ED.sel.some(s=>s.id===q.id);return `<div class="qi" data-id="${q.id}"><button class="btn sm ${on?'':'ok'}" data-a="add" ${on||ED.locked?'disabled':''}>${on?'✔':'➕'}</button><div class="tx"><span class="pill t-${q.t}">${TN[q.t]}</span> <b>${q.short}</b> ${esc(lab(q).slice(0,150))}<div class="prev hidden"></div></div></div>`}).join('')||'<p style="padding:8px">Nenhuma questão com esses filtros.</p>';
  document.querySelectorAll('#bank .qi').forEach(r=>{const q=QBY[r.dataset.id];r.querySelector('[data-a=add]').onclick=()=>{add(q);selList();bank()};r.querySelector('.tx').onclick=()=>{const p=r.querySelector('.prev');p.innerHTML=qPrev(q,true);p.classList.toggle('hidden')}})}
@@ -133,7 +134,7 @@ function selList(){
   r.querySelector('[data-a=rm]').onclick=()=>{ED.sel.splice(i,1);selList();bank()}})}
 async function saveEd(){const m=$('#msg');m.textContent='';const t=$('#ti').value.trim();if(!t){m.textContent='Dê um título à prova.';return}if(!ED.sel.length){m.textContent='Escolha pelo menos uma questão.';return}
  const mins=parseInt($('#tm').value)||null;
- try{const id=await rpc('teacher_exam_save',{p_id:ED.id,p_title:t,p_class:$('#tc').value,p_minutes:mins,p_show:$('#ts').checked,p_questions:ED.sel.map(s=>({...s.q,w:+s.w||1}))});
+ try{const id=await rpc('teacher_exam_save',{p_id:ED.id,p_title:t,p_class:$('#tc').value,p_minutes:mins,p_show:$('#ts').checked,p_shuffle:$('#tsh').checked,p_questions:ED.sel.map(s=>({...s.q,w:+s.w||1}))});
   ED.id=id;m.style.color='#0a7a4b';m.textContent='Prova salva! Para os alunos verem, abra a prova na lista.';setTimeout(list,900)}catch(e){m.style.color='';m.textContent=e.message}}
 /* ---------- resultados ---------- */
 async function results(id){
@@ -151,21 +152,24 @@ async function results(id){
   const csv='\ufeff'+L.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(';')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='prova_'+r.title.replace(/[^\w]+/g,'_')+'.csv';a.click()};
  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{if(!confirm('Apagar a tentativa deste aluno para ele refazer a prova?'))return;try{await rpc('teacher_exam_reset',{p_id:id,p_student:b.dataset.s});results(id)}catch(e){alert(e.message)}})}
 /* ---------- PDF (impressão) ---------- */
-function printExam(x,gab){
- const Q=x.questions,img=k=>k&&FIG[k]?`<div class="fg"><img src="${FIG[k]}"></div>`:'';
- const body=Q.map((q,i)=>{let h=`<div class="q"><p><b>${i+1}.</b> ${q.q} <span class="pt">(${q.w||1} pt${(q.w||1)==1?'':'s'})</span></p>${img(q.fig)}`;
+function shuf(arr,seed){const a=arr.slice();let s=seed*2654435761%4294967296||1;const r=()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296};for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function printExam(x,gab,nm){nm=nm||1;
+ const img=k=>k&&FIG[k]?`<div class="fg"><img src="${FIG[k]}"></div>`:'';
+ const mkBody=Q=>Q.map((q,i)=>{let h=`<div class="q"><p><b>${i+1}.</b> ${q.q} <span class="pt">(${q.w||1} pt${(q.w||1)==1?'':'s'})</span></p>${img(q.fig)}`;
   if(q.t==='mc')h+=q.o.map((o,k)=>`<div class="o">( ${gab&&k===q.a?'<b>X</b>':'&nbsp;&nbsp;'} ) ${'ABCDE'[k]}) ${o}</div>`).join('');
   else if(q.t==='vf')h+=q.items.map(it=>`<div class="o">( ${gab?`<b>${it[1]?'V':'F'}</b>`:'&nbsp;&nbsp;'} ) ${it[0]}</div>`).join('');
   else h+=q.f.map(f=>`<div class="o">${f.l} ${gab?`<b class="g">${f.t==='sel'?esc(f.o[f.a]):f.a+(f.u?' '+f.u:'')}</b>`:(f.t==='sel'?'&nbsp;'+f.o.map(o=>'( ) '+o).join(' &nbsp; '):'______ '+(f.u||''))}</div>`).join('');
   if(gab){h+=img(q.af);if(q.exp)h+=`<div class="ex2">${q.exp}</div>`}
   return h+'</div>'}).join('');
- const tot=Q.reduce((a,q)=>a+(q.w||1),0);
+ const Q0=x.questions,tot=Q0.reduce((a,q)=>a+(q.w||1),0);
+ const rf=[...new Set(Q0.map(q=>q.ref).filter(r=>window.REFS&&REFS[r]))],anx=rf.map(r=>`<div class="anx"><h2>ANEXO — ${REFS[r].title}</h2>${REFS[r].html}</div>`).join('');
+ const models=Array.from({length:nm},(_,k)=>nm===1?{l:'',Q:Q0}:{l:'ABCDEFGH'[k],Q:k===0?Q0:shuf(Q0,k+7)});
+ const pages=models.map((m,k)=>`<div class="${k?'mdl':''}"><div class="cab"><h1>${esc(x.title)}${m.l?' · MODELO '+m.l:''}${gab?' — GABARITO':''}</h1><div>Aluno: ______________________________________ Turma: ${x.class?esc(x.class):'__________'} Data: ____/____/______</div><div>${Q0.length} questões · valor total: ${tot} ponto${tot==1?'':'s'}${x.minutes?' · tempo: '+x.minutes+' min':''} · Nota: ________</div></div>${mkBody(m.Q)}</div>`).join('');
  const w=window.open('','_blank');if(!w){alert('Permita pop-ups para imprimir.');return}
  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(x.title)}${gab?' · Gabarito':''}</title><style>
  body{font:14px/1.4 Arial,sans-serif;color:#000;margin:18mm 16mm}h1{font-size:18px;margin:0 0 4px}.cab{border:2px solid #000;padding:8px 10px;margin-bottom:14px}.cab div{margin:6px 0}
- .q{break-inside:avoid;margin:0 0 14px}.o{margin:3px 0 3px 18px}.pt{font-size:11px;color:#444}.fg img{max-width:100%;max-height:200px;margin:4px 0}.g{color:#0a6}
- .ex2{margin:4px 0 0 18px;font-size:12px;color:#333;border-left:3px solid #999;padding-left:6px}@media print{.np{display:none}}</style></head><body>
- <button class="np" onclick="print()">🖨️ Imprimir / Salvar PDF</button>
- <div class="cab"><h1>${esc(x.title)}${gab?' — GABARITO':''}</h1><div>Aluno: ______________________________________ Turma: ${x.class?esc(x.class):'__________'} Data: ____/____/______</div><div>${Q.length} questões · valor total: ${tot} ponto${tot==1?'':'s'}${x.minutes?' · tempo: '+x.minutes+' min':''} · Nota: ________</div></div>${body}</body></html>`);
+ .q{break-inside:avoid;margin:0 0 14px}.o{margin:3px 0 3px 18px}.pt{font-size:11px;color:#444}.fg img{max-width:100%;max-height:200px;margin:4px 0}.g{color:#0a6}.mdl{break-before:page}
+ .anx{break-before:page}.anx h2{font-size:16px}.anx h3{font-size:14px;margin:8px 0 2px}.anx svg{max-height:230mm}.ex2{margin:4px 0 0 18px;font-size:12px;color:#333;border-left:3px solid #999;padding-left:6px}@media print{.np{display:none}}</style></head><body>
+ <button class="np" onclick="print()">🖨️ Imprimir / Salvar PDF</button>${pages}${anx}</body></html>`);
  w.document.close()}
 </script></body></html>
