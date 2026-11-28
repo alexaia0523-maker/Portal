@@ -162,7 +162,7 @@ function printExam(x,gab,nm){nm=nm||1;
   if(gab){h+=img(q.af);if(q.exp)h+=`<div class="ex2">${q.exp}</div>`}
   return h+'</div>'}).join('');
  const Q0=x.questions,tot=Q0.reduce((a,q)=>a+(q.w||1),0);
- const rf=[...new Set(Q0.map(q=>q.ref).filter(r=>window.REFS&&REFS[r]))],anx=rf.map(r=>`<div class="anx"><h2>ANEXO — ${REFS[r].title}</h2>${REFS[r].html}</div>`).join('');
+ const rf=[...new Set(Q0.map(q=>window.refOf&&refOf(q)).filter(r=>r&&window.REFS&&REFS[r]))],anx=rf.map(r=>`<div class="anx"><h2>ANEXO — ${REFS[r].title}</h2>${REFS[r].html}</div>`).join('');
  const models=Array.from({length:nm},(_,k)=>nm===1?{l:'',Q:Q0}:{l:'ABCDEFGH'[k],Q:k===0?Q0:shuf(Q0,k+7)});
  const pages=models.map((m,k)=>`<div class="${k?'mdl':''}"><div class="cab"><h1>${esc(x.title)}${m.l?' · MODELO '+m.l:''}${gab?' — GABARITO':''}</h1><div>Aluno: ______________________________________ Turma: ${x.class?esc(x.class):'__________'} Data: ____/____/______</div><div>${Q0.length} questões · valor total: ${tot} ponto${tot==1?'':'s'}${x.minutes?' · tempo: '+x.minutes+' min':''} · Nota: ________</div></div>${mkBody(m.Q)}</div>`).join('');
  const w=window.open('','_blank');if(!w){alert('Permita pop-ups para imprimir.');return}

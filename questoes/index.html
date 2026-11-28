@@ -37,7 +37,7 @@ h1,h2,h3,p{margin:0}
 .dots span.cur{background:var(--yellow)}.dots span.ok{background:var(--green)}.dots span.part{background:var(--orange)}.dots span.bad{background:var(--red)}
 #qtext{font-size:17px;line-height:1.45;font-weight:700}
 #qfig,#afig{text-align:center}
-.enav{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}.enav .nv{font:inherit;font-weight:900;min-width:34px;padding:4px 6px;border:3px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink);cursor:pointer}.enav .nv.ok{background:#c8f7d2}.enav .nv.cur{background:var(--yellow);box-shadow:0 0 0 3px #fff inset}
+.enav{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0;max-height:96px;overflow:auto;padding:2px}.enav .nv{font:inherit;font-weight:900;min-width:34px;padding:4px 6px;border:3px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink);cursor:pointer}.enav .nv.ok{background:#c8f7d2}.enav .nv.cur{background:var(--yellow);box-shadow:0 0 0 3px #fff inset}
 #qfig img,#afig img{max-width:100%;height:auto;border:2px dashed var(--grey);border-radius:12px;padding:6px;background:#fff}
 .opts{display:flex;flex-direction:column;gap:8px}
 .opt{font:inherit;font-weight:700;font-size:15px;border:3px solid var(--ink);border-radius:12px;padding:9px 12px;background:#fff;cursor:pointer;color:var(--ink);box-shadow:0 2px 0 var(--ink);text-align:left;line-height:1.35}
@@ -477,7 +477,7 @@ function exQuestion(j){
  exShow(`<div class="card ehd"><b>${j.title}</b><span class="sp"></span>${j.left!=null?'<span class="tm" id="ex-tm"></span>':''}<button class="btn sm" id="ex-x">Sair (continuar depois)</button></div>
  <div class="card ecard"><div style="display:flex;gap:8px;align-items:center"><b>Questão ${j.idx+1} de ${j.total}</b><div class="eprog" style="flex:1"><i style="width:${AN.filter(Boolean).length/j.total*100}%"></i></div></div>
  <div class="enav">${Array.from({length:j.total},(_,k)=>`<button class="nv ${k===j.idx?'cur':''} ${AN[k]?'ok':''}" data-k="${k}">${k+1}</button>`).join('')}</div>
- <div style="font-size:17px;font-weight:700">${q.q}</div>${q.fig&&DATA.figs[q.fig]?`<img alt="figura" src="${DATA.figs[q.fig]}">`:''}${q.ref&&window.REFS&&REFS[q.ref]?'<button class="btn sm" id="ex-ref" style="margin:6px 0">📎 Ver diagrama do projeto</button>':''}<div id="ex-body">${body}</div>
+ <div style="font-size:17px;font-weight:700">${q.q}</div>${q.fig&&DATA.figs[q.fig]?`<img alt="figura" src="${DATA.figs[q.fig]}">`:''}${q.ref&&window.REFS&&REFS[q.ref]?`<div class="hint" style="margin:6px 0">📐 <b>Projeto desta questão:</b> ${REFS[q.ref].short}</div><button class="btn sm" id="ex-ref" style="margin:0 0 6px">📎 Abrir diagrama e dados da bancada</button>`:''}<div id="ex-body">${body}</div>
  <p class="hint">Você pode voltar e mudar as respostas até finalizar. As respostas são salvas ao trocar de questão.</p>
  <div class="row" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ex-pv" ${j.idx===0?'disabled':''}>◀ Anterior</button><button class="btn" id="ex-nx" ${last?'disabled':''}>Próxima ▶</button><span class="sp" style="flex:1"></span><button class="btn run" id="ex-go">Finalizar prova 🏁</button></div></div>`);
  exFill(q,j.ans);

@@ -68,7 +68,7 @@ end $$;
 create or replace function public._exam_strip(q jsonb)
 returns jsonb language sql immutable as $$
   select jsonb_strip_nulls(jsonb_build_object(
-    't', q->>'t', 'q', q->>'q', 'fig', q->>'fig', 'ref', q->>'ref',
+    't', q->>'t', 'q', q->>'q', 'fig', q->>'fig', 'ref', coalesce(q->>'ref', case when q->>'id' ~ '^L20[0-9]\.' then 'partida' when q->>'id' ~ '^C30[0-9]\.' then 'reversao' when q->>'id' ~ '^(C60[0-9]|C610)\.' then 'estrela' end),
     'o', q->'o',
     'items', case when q->>'t'='vf' then (select jsonb_agg(e->0) from jsonb_array_elements(q->'items') e) end,
     'f', case when q->>'t'='fields' then (select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('t',e->>'t','l',e->>'l','o',e->'o','u',e->>'u'))) from jsonb_array_elements(q->'f') e) end))
