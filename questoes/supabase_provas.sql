@@ -225,8 +225,9 @@ begin
   return jsonb_build_object('title', ex.title, 'total', jsonb_array_length(ex.questions),
     'rows', (select coalesce(jsonb_agg(jsonb_build_object('student_id',s.id,'name',s.name,'class',s.class,'idx',t.idx,
         'started_at',t.started_at,'finished_at',t.finished_at,'points',t.points,'pct',t.pct,
-        'scores', (select coalesce(jsonb_agg(round(public._exam_grade(ex.questions->g, t.answers->g),3) order by g),'[]'::jsonb)
-                     from generate_series(0, least(t.idx, jsonb_array_length(ex.questions)) - 1) g)
+        'scores', (select coalesce(jsonb_agg(case when t.finished_at is null and (t.answers->g is null or t.answers->g = 'null'::jsonb) then null
+                                                   else round(public._exam_grade(ex.questions->g, t.answers->g),3) end order by g),'[]'::jsonb)
+                     from generate_series(0, jsonb_array_length(ex.questions) - 1) g)
       ) order by s.class, s.name),'[]'::jsonb)
       from public.exam_attempts t join public.students s on s.id = t.student_id where t.exam_id = p_id));
 end $$;

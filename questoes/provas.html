@@ -139,9 +139,9 @@ async function saveEd(){const m=$('#msg');m.textContent='';const t=$('#ti').valu
 /* ---------- resultados ---------- */
 async function results(id){
  const r=await rpc('teacher_exam_results',{p_id:id});$('#new').classList.add('hidden');
- const N=r.total,cell=v=>`<td class="${v>=.999?'m1':v>0?'mp':'m0'}">${v>=.999?'✔':v>0?'½':'✖'}</td>`;
+ const N=r.total,cell=v=>v===null||v===undefined?'<td></td>':`<td class="${v>=.999?'m1':v>0?'mp':'m0'}">${v>=.999?'✔':v>0?'½':'✖'}</td>`;
  const rows=r.rows;const done=rows.filter(x=>x.finished_at);const avg=done.length?Math.round(done.reduce((a,b)=>a+b.pct,0)/done.length):null;
- const hit=Array.from({length:N},(_,i)=>{const v=done.map(x=>x.scores[i]).filter(z=>z!==undefined);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*100):null});
+ const hit=Array.from({length:N},(_,i)=>{const v=done.map(x=>x.scores[i]).filter(z=>z!==undefined&&z!==null);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*100):null});
  $('#view').innerHTML=`<div class="row"><button class="btn" id="back">◀ Voltar</button><h2 style="margin:0">Resultados · ${esc(r.title)}</h2><span class="sp"></span><button class="btn" id="csv">📊 Exportar Excel (CSV)</button><button class="btn" id="prt">🖨️ Imprimir</button></div>
  <div class="stat" style="margin:10px 0"><div>Iniciaram<b>${rows.length}</b></div><div>Terminaram<b>${done.length}</b></div><div>Média<b>${avg===null?'—':avg+'%'}</b></div></div>
  <div style="overflow:auto"><table><tr><th>Aluno</th><th>Turma</th><th>Situação</th><th>Nota (0–10)</th><th>%</th>${Array.from({length:N},(_,i)=>`<th>${i+1}</th>`).join('')}<th></th></tr>
